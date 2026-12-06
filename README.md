@@ -1,10 +1,10 @@
 # energy-pipeline
 
-Dépôt GitHub : https://github.com/RHOUATIJihane/energy-pipeline
+Dépôt GitHub : https://github.com/RHOUATIJihane/energy-pipeline/tree/tp2
 
 Ce projet nettoie les données de consommation et de production d'électricité de la région Provence-Alpes-Côte d'Azur (PACA), puis les associe à la météo de Marseille pour obtenir une seule table, avec une ligne par heure.
 
-C'est mon travail pour le TP1 . Les réponses aux questions du TP sont dans le fichier `REPONSES_TP1.md`.
+C'est mon travail pour les TP1 et TP2 du cours Processus Data (M2 SID, Aix-Marseille Université). Les réponses aux questions sont dans les fichiers `REPONSES_TP1.md` et `REPONSES_TP2.md`.
 
 ## Les données
 
@@ -22,6 +22,7 @@ Avec uv :
 ```bash
 git clone https://github.com/RHOUATIJihane/energy-pipeline.git
 cd energy-pipeline
+git checkout tp2
 uv sync
 ```
 
@@ -32,6 +33,7 @@ Avec conda :
 ```bash
 git clone https://github.com/RHOUATIJihane/energy-pipeline.git
 cd energy-pipeline
+git checkout tp2
 conda create -n mlops python=3.12
 conda activate mlops
 pip install -e . --group dev
@@ -39,27 +41,33 @@ pip install -e . --group dev
 
 Avec conda, on active l'environnement et on enlève simplement `uv run` des commandes.
 
-## Utilisation
+## Le pipeline
 
-Depuis la racine du projet, ce petit script construit la table finale :
+Une seule commande construit toute la table. Le pipeline enchaîne cinq étapes :
 
-```bash
-uv run python -c "
-import pandas as pd
-from energy_pipeline.config import load_config
-from energy_pipeline.transform import build_hourly_table, clean_consumption, clean_weather
-
-config = load_config()
-conso = pd.read_csv(config.data_dir / 'frozen' / 'consumption_paca.csv', sep=';')
-meteo = pd.read_csv(config.data_dir / 'frozen' / 'weather_marseille.csv')
-
-table = build_hourly_table(clean_consumption(conso), clean_weather(meteo))
-print(table.shape)
-print(table.head())
-"
+```text
+ingest  ->  validate  ->  transform  ->  validate  ->  save
 ```
 
-Le résultat attendu pour la forme de la table est `(18190, 9)`.
+Il récupère les données (sur les API ou dans la copie figée), vérifie les données brutes, les nettoie et les assemble heure par heure, vérifie la table finale, puis l'enregistre dans `data/processed/energy_hourly.parquet`. Si une vérification échoue, le pipeline s'arrête et n'enregistre rien.
+
+Depuis la copie figée (marche sans internet) :
+
+```bash
+uv run python -m energy_pipeline.pipeline --source frozen
+```
+
+Depuis les API, sur les 10 derniers jours (ou le nombre de jours donné avec `--days`) :
+
+```bash
+uv run python -m energy_pipeline.pipeline --source api --days 10
+```
+
+On peut relancer le pipeline autant de fois qu'on veut sans risque : les heures déjà enregistrées ne sont jamais en double, et si une heure revient avec une valeur corrigée, la nouvelle valeur remplace l'ancienne.
+
+Le résultat attendu avec la copie figée est une table de 18190 lignes. Le dossier `data/processed/` n'est pas envoyé sur GitHub, parce que le pipeline peut le recréer à tout moment.
+
+### Réglages
 
 Les réglages (dossier des données, code de la région, coordonnées de Marseille) sont dans `config.toml`. On peut changer le dossier des données avec la variable d'environnement `DATA_DIR`, qui est prioritaire sur le fichier.
 
@@ -71,7 +79,7 @@ uv run ruff check
 uv run ruff format
 ```
 
-`pytest` doit afficher `4 passed` et `ruff check` doit afficher `All checks passed!`.
+`pytest` doit afficher `12 passed` et `ruff check` doit afficher `All checks passed!`.
 
 ## Organisation du projet
 
@@ -79,11 +87,15 @@ uv run ruff format
 - `uv.lock` : les versions exactes installées
 - `config.toml` : les réglages du projet
 - `src/energy_pipeline/config.py` : lit `config.toml` et la variable `DATA_DIR`
+- `src/energy_pipeline/ingest.py` : récupère les données brutes (API ou copie figée)
+- `src/energy_pipeline/validate.py` : les schémas pandera qui vérifient les données
 - `src/energy_pipeline/transform.py` : les fonctions `clean_consumption`, `clean_weather` et `build_hourly_table`
-- `tests/test_transform.py` : les tests automatiques
+- `src/energy_pipeline/pipeline.py` : la commande qui enchaîne tout
+- `tests/` : les tests automatiques (`test_transform.py`, `test_validate.py`, `test_pipeline.py`)
 - `notebooks/messy_notebook.ipynb` : l'ancien notebook, gardé comme archive
 - `data/frozen/` : les données figées
-- `REPONSES_TP1.md` : mes réponses aux questions du TP
+- `data/processed/` : la table produite par le pipeline (non envoyée sur GitHub)
+- `REPONSES_TP1.md` et `REPONSES_TP2.md` : mes réponses aux questions des TP
 
 ## Colonnes de la table finale
 
