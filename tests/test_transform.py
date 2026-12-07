@@ -45,6 +45,7 @@ def test_clean_consumption_has_24_hours_on_dst_day():
     raw = raw_consumption([(ts.isoformat(), "Données définitives", 3000) for ts in stamps])
     assert clean_consumption(raw)["timestamp"].nunique() == 24
 
+
 def test_clean_weather_drops_negative_wind():
     raw = pd.DataFrame(
         {
