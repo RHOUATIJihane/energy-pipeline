@@ -1,6 +1,6 @@
 import pandas as pd
 
-from energy_pipeline.transform import clean_consumption
+from energy_pipeline.transform import clean_consumption, clean_weather
 
 
 def raw_consumption(rows):
@@ -44,3 +44,17 @@ def test_clean_consumption_has_24_hours_on_dst_day():
     stamps = pd.date_range("2025-03-30T00:00", "2025-03-30T23:30", freq="30min", tz="UTC")
     raw = raw_consumption([(ts.isoformat(), "Données définitives", 3000) for ts in stamps])
     assert clean_consumption(raw)["timestamp"].nunique() == 24
+
+
+def test_clean_weather_drops_negative_wind():
+    raw = pd.DataFrame(
+        {
+            "time": ["2025-01-01T00:00", "2025-01-01T01:00"],
+            "temperature_2m": [10.0, 11.0],
+            "wind_speed_10m": [-5.0, 12.0],
+            "relative_humidity_2m": [60, 61],
+        }
+    )
+    result = clean_weather(raw)
+    assert len(result) == 1
+    assert result.loc[0, "wind_kmh"] == 12.0
