@@ -55,6 +55,8 @@ def clean_weather(raw: pd.DataFrame) -> pd.DataFrame:
         df[column] = pd.to_numeric(df[column], errors="coerce")
 
     df = df.dropna(subset=["temperature_c"])
+        # A negative wind speed is impossible: drop those rows (a missing speed is kept).
+    df = df[~(df["wind_kmh"] < 0)]
     df = df.sort_values("timestamp").drop_duplicates("timestamp", keep="first")
     return df[["timestamp", *weather_columns]].reset_index(drop=True)
 
