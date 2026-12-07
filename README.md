@@ -1,5 +1,7 @@
 # energy-pipeline
 
+![tests](https://github.com/RHOUATIJihane/energy-pipeline/actions/workflows/tests.yml/badge.svg)
+
 Dépôt GitHub : https://github.com/RHOUATIJihane/energy-pipeline/tree/tp2
 
 Ce projet nettoie les données de consommation et de production d'électricité de la région Provence-Alpes-Côte d'Azur (PACA), puis les associe à la météo de Marseille pour obtenir une seule table, avec une ligne par heure.
