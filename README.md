@@ -114,3 +114,12 @@ La table a une ligne par heure UTC et 9 colonnes, triées par date. Seules les h
 - `humidity_pct` : humidité relative à 2 m à Marseille, en %
 
 Quand un même horaire apparaît plusieurs fois dans le fichier de consommation, on garde la version la plus révisée : d'abord « Données définitives », puis « Données consolidées », puis « Données temps réel ».
+
+## Automation
+
+Deux workflows GitHub Actions tournent sur ce dépôt.
+
+- À chaque envoi de code (`git push`) et à chaque pull request, le workflow `tests` lance `ruff check`, `ruff format --check` et `pytest` sur une machine neuve. Le badge en haut de cette page est vert quand tout passe.
+- Chaque jour à 05h17 UTC, le workflow `refresh data` lance le pipeline sur les 10 derniers jours, puis enregistre `data/processed/energy_hourly.parquet` dans le dépôt si la table a changé (commit « Refresh data » par `github-actions[bot]`). On peut aussi le lancer à la main avec le bouton Run workflow.
+
+Les résultats sont visibles dans l'onglet Actions du dépôt, et les mises à jour de la table dans l'historique des commits.
