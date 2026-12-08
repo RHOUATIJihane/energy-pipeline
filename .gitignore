@@ -15,11 +15,15 @@ notebooks/*.csv
 
 # Data produced by the pipeline (the frozen copy in data/frozen/ IS committed)
 data/raw/
-data/processed/*
-# ...except the hourly table, which the scheduled workflow refreshes and commits (TP3)
-!data/processed/energy_hourly.parquet
+data/processed/
+
 # Editors and operating systems
 .vscode/
 .idea/
 .DS_Store
 Thumbs.db
+
+# MLflow (local tracking database and saved models)
+mlflow.db
+mlruns/
+mlartifacts/

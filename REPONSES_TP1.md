@@ -11,25 +11,19 @@ Dépôt : https://github.com/RHOUATIJihane/energy-pipeline
 
 **3. Le graphique température et consommation.** Une fois le notebook corrigé, il va jusqu'au bout et j'ai supprimé le fichier `final_final2.csv` qu'il avait créé. Sur le deuxième graphique, les points forment un U. Quand il fait très froid, la consommation est haute, sûrement à cause du chauffage. Elle est la plus basse autour de 15 à 20 °C. Puis elle remonte quand il fait chaud, probablement à cause de la climatisation. L'effet est plus fort par temps froid que par forte chaleur.
 
-**4. Réexécution de la cellule**
-J'ai exécuté une deuxième fois la cellule qui divise la consommation par 1000, puis j'ai relancé les cellules suivantes. J'ai constaté que les valeurs de consommation devenaient beaucoup plus petites et que les graphiques étaient écrasés vers zéro.
+**4. La cellule à ne pas lancer deux fois.** Cette cellule divise la consommation par 1000. Si on la lance deux fois, la colonne est divisée par 1000 une deuxième fois, donc les valeurs deviennent minuscules. Les graphiques en dessous sont alors écrasés vers zéro. Le problème vient du fait que la cellule modifie la colonne directement : elle repart de la valeur déjà modifiée. Le résultat dépend donc du nombre de fois où on l'a lancée, et pas seulement du code écrit.
 
-Cela s'explique par le fait que la cellule modifie directement la colonne de consommation. Lors de la deuxième exécution, la division par 1000 est donc appliquée une nouvelle fois aux valeurs déjà modifiées. Les résultats dépendent ainsi du nombre d'exécutions de la cellule, ce qui rend le notebook difficile à reproduire.
+**Question 1 : ce qui empêcherait un collègue de réutiliser ce notebook dans six mois.**
 
-**Question 1 — Obstacles à la réutilisation du notebook**
-
-Plusieurs éléments peuvent empêcher un collègue de réutiliser facilement ce notebook dans six mois :
-
-1. **Dépendances manquantes :** certaines bibliothèques utilisées dans le notebook, comme `seaborn`, ne sont pas déclarées dans les dépendances du projet.
-2. **Chemins spécifiques à l'ordinateur :** les chemins absolus utilisés pour accéder aux fichiers peuvent ne pas exister sur un autre ordinateur.
-3. **Mélange des responsabilités :** le notebook regroupe plusieurs opérations (chargement, nettoyage, transformation et visualisation) au même endroit.
-4. **Ordre d'exécution des cellules :** certaines cellules dépendent des variables créées dans les cellules précédentes et doivent être exécutées dans un ordre précis.
-5. **Problèmes de réexécution :** certaines cellules modifient les données en place, ce qui peut produire des résultats différents lorsqu'elles sont exécutées plusieurs fois.
-6. **Absence de fonctions réutilisables :** les transformations sont directement écrites dans les cellules plutôt que regroupées dans des fonctions indépendantes.
-7. **Absence de tests automatisés :** il n'existe pas de mécanisme permettant de vérifier facilement que les transformations produisent les résultats attendus.
-8. **Paramètres intégrés dans le code :** les chemins, coordonnées et autres paramètres ne sont pas centralisés dans un fichier de configuration.
-
-Ces obstacles rendent le notebook difficile à maintenir, à reproduire et à partager avec d'autres utilisateurs.
+- Les chemins de fichiers sont écrits en dur et ne marchent que sur l'ordinateur de l'auteur.
+- La bibliothèque seaborn est importée mais n'est déclarée nulle part, et aucune version des paquets n'est notée.
+- Il faut lancer les cellules dans l'ordre, et une cellule ne doit pas être lancée deux fois. Le résultat dépend de l'état caché du notebook.
+- Tout le code est dans des cellules. Il n'y a ni fonctions, ni tests, donc rien à réutiliser ni à vérifier automatiquement.
+- Des chiffres apparaissent sans explication (500, 15000, -25, 50, 5.2), et la consommation passe des MW aux GW sans que ce soit dit.
+- `warnings.filterwarnings('ignore')` cache les avertissements, qui pourraient pourtant signaler un vrai problème.
+- `drop_duplicates` garde une ligne au hasard parmi les doublons, sans règle claire.
+- Les noms sont peu clairs (`df2`, `final`, `final2`, `final_final2.csv`) et il n'y a aucun README qui explique les sources, les colonnes ou la façon de lancer le projet.
+- Les données ne sont pas figées avec le code, donc l'analyse peut changer si la source change.
 
 ## Étape 2 : la structure du projet
 
