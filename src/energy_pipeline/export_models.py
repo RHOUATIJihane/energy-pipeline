@@ -1,4 +1,3 @@
-
 """
 Copy the registered models from MLflow into the models/ folder
 for the deployed application.
@@ -27,7 +26,6 @@ from energy_pipeline.train import (
     TRACKING_URI,
 )
 
-
 logger = logging.getLogger("energy_pipeline")
 
 MODELS_DIR = PROJECT_ROOT / "models"
@@ -51,9 +49,7 @@ def export(name: str, models_dir: Path = MODELS_DIR) -> Path:
     run = client.get_run(version.run_id)
 
     # Load the model from the MLflow Model Registry
-    model = mlflow.sklearn.load_model(
-        f"models:/{name}/{version.version}"
-    )
+    model = mlflow.sklearn.load_model(f"models:/{name}/{version.version}")
 
     # Create the destination directory if it does not exist
     models_dir.mkdir(parents=True, exist_ok=True)
@@ -67,14 +63,9 @@ def export(name: str, models_dir: Path = MODELS_DIR) -> Path:
         "name": name,
         "version": int(version.version),
         "run_id": version.run_id,
-        "exported_at": datetime.now(UTC).isoformat(
-            timespec="seconds"
-        ),
+        "exported_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "params": dict(run.data.params),
-        "metrics": {
-            key: round(value, 4)
-            for key, value in run.data.metrics.items()
-        },
+        "metrics": {key: round(value, 4) for key, value in run.data.metrics.items()},
     }
 
     # Save the metadata card as a JSON file

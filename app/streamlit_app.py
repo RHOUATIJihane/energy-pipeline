@@ -1,4 +1,4 @@
-﻿"""The application of the project: KPIs, predictions, clusters and monitoring."""
+"""The application of the project: KPIs, predictions, clusters and monitoring."""
 
 import json
 import sys
@@ -52,33 +52,24 @@ def load_model(name: str):
     if not model_path.exists() or not card_path.exists():
         return None, None
 
-    return joblib.load(model_path), json.loads(
-        card_path.read_text(encoding="utf-8")
-    )
+    return joblib.load(model_path), json.loads(card_path.read_text(encoding="utf-8"))
 
 
 hourly = load_hourly()
 daily = kpis.daily_summary(hourly)
 
 st.title("Electricity in Provence-Alpes-Côte d'Azur")
-st.caption(
-    "Sources: ODRÉ éCO2mix regional data and Open-Meteo (Marseille). "
-    "Course project."
-)
+st.caption("Sources: ODRÉ éCO2mix regional data and Open-Meteo (Marseille). Course project.")
 
 fresh = freshness(hourly, now=datetime.now(UTC))
 last_update = fresh["last_timestamp"][:16].replace("T", " ")
-message = (
-    f"Data up to {last_update} UTC, "
-    f"{fresh['age_hours']:.0f} hours ago."
-)
+message = f"Data up to {last_update} UTC, {fresh['age_hours']:.0f} hours ago."
 
 if fresh["ok"]:
     st.success(message, icon=":material/check_circle:")
 else:
     st.error(
-        f"{message} Older than {MAX_AGE_HOURS} hours: "
-        "the daily refresh may be broken.",
+        f"{message} Older than {MAX_AGE_HOURS} hours: the daily refresh may be broken.",
         icon=":material/error:",
     )
 
@@ -163,9 +154,7 @@ with tab_predict:
 
     if classifier is None:
         st.warning(
-            "No model yet. Run "
-            "`python -m energy_pipeline.export_models` "
-            "and commit models/."
+            "No model yet. Run `python -m energy_pipeline.export_models` and commit models/."
         )
     else:
         threshold_mw = float(card["params"]["threshold_mw"])
@@ -250,14 +239,12 @@ with tab_predict:
 
             if prediction:
                 st.warning(
-                    f"The model predicts a **high-demand day** "
-                    f"for {day}.",
+                    f"The model predicts a **high-demand day** for {day}.",
                     icon=":material/warning:",
                 )
             else:
                 st.success(
-                    f"The model predicts a **normal-demand day** "
-                    f"for {day}.",
+                    f"The model predicts a **normal-demand day** for {day}.",
                     icon=":material/check_circle:",
                 )
 
@@ -269,10 +256,7 @@ with tab_predict:
 
         st.subheader("Many days at once")
 
-        st.write(
-            "Upload a CSV with these columns: "
-            + ", ".join(features.CLASSIFIER_FEATURES)
-        )
+        st.write("Upload a CSV with these columns: " + ", ".join(features.CLASSIFIER_FEATURES))
 
         uploaded = st.file_uploader("CSV file", type="csv")
 
@@ -280,24 +264,17 @@ with tab_predict:
             batch = pd.read_csv(uploaded)
 
             missing = [
-                column
-                for column in features.CLASSIFIER_FEATURES
-                if column not in batch.columns
+                column for column in features.CLASSIFIER_FEATURES if column not in batch.columns
             ]
 
             if missing:
                 st.error(f"Missing columns: {', '.join(missing)}")
             else:
-                batch["probability_high_demand"] = (
-                    classifier.predict_proba(
-                        batch[features.CLASSIFIER_FEATURES]
-                    )[:, 1]
-                )
+                batch["probability_high_demand"] = classifier.predict_proba(
+                    batch[features.CLASSIFIER_FEATURES]
+                )[:, 1]
 
-                batch["decision"] = (
-                    batch["probability_high_demand"]
-                    >= decision_threshold
-                ).map(
+                batch["decision"] = (batch["probability_high_demand"] >= decision_threshold).map(
                     {
                         True: "High-demand day",
                         False: "Normal-demand day",
@@ -320,9 +297,7 @@ with tab_clusters:
 
     if clustering is None:
         st.warning(
-            "No model yet. Run "
-            "`python -m energy_pipeline.export_models` "
-            "and commit models/."
+            "No model yet. Run `python -m energy_pipeline.export_models` and commit models/."
         )
     else:
         profiles = features.daily_profiles(hourly)
@@ -363,9 +338,7 @@ with tab_clusters:
         with right.container(border=True):
             st.subheader("When each type occurs")
 
-            months = pd.to_datetime(
-                pd.Series(labels.index, index=labels.index)
-            ).dt.month
+            months = pd.to_datetime(pd.Series(labels.index, index=labels.index)).dt.month
 
             monthly_counts = pd.crosstab(months, labels)
 
@@ -393,9 +366,7 @@ with tab_clusters:
             f"Cluster {cluster_id}",
         )
 
-        st.write(
-            f"{chosen} was a day of type **{cluster_name}**."
-        )
+        st.write(f"{chosen} was a day of type **{cluster_name}**.")
 
 # ---------------------------------------------------------------------
 # Monitoring
@@ -423,19 +394,11 @@ with tab_monitoring:
     )
 
     if not MONITORING.exists():
-        st.info(
-            "No drift report yet. "
-            "Run `python -m energy_pipeline.monitoring`."
-        )
+        st.info("No drift report yet. Run `python -m energy_pipeline.monitoring`.")
     else:
-        summary = json.loads(
-            MONITORING.read_text(encoding="utf-8")
-        )
+        summary = json.loads(MONITORING.read_text(encoding="utf-8"))
 
-        st.subheader(
-            "Drift: last 30 days against the same days "
-            "one year earlier"
-        )
+        st.subheader("Drift: last 30 days against the same days one year earlier")
 
         st.caption(
             f"Computed on "
@@ -445,11 +408,7 @@ with tab_monitoring:
             "not a failure."
         )
 
-        drift = (
-            pd.DataFrame(summary["drift"])
-            .T.rename_axis("column")
-            .reset_index()
-        )
+        drift = pd.DataFrame(summary["drift"]).T.rename_axis("column").reset_index()
 
         st.dataframe(
             drift,
@@ -461,8 +420,6 @@ with tab_monitoring:
                     min_value=0,
                     max_value=1,
                 ),
-                "drifted": st.column_config.CheckboxColumn(
-                    "drifted"
-                ),
+                "drifted": st.column_config.CheckboxColumn("drifted"),
             },
         )
