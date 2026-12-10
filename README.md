@@ -1,14 +1,14 @@
 # energy-pipeline
 
-Dépôt GitHub : https://github.com/RHOUATIJihane/energy-pipeline/tree/tp2
+Dépôt GitHub : https://github.com/RHOUATIJihane/energy-pipeline
 
-Ce projet nettoie les données de consommation et de production d'électricité de la région Provence-Alpes-Côte d'Azur (PACA), puis les associe à la météo de Marseille pour obtenir une seule table, avec une ligne par heure.
+Ce projet nettoie les données de consommation et de production d'électricité de la région Provence-Alpes-Côte d'Azur (PACA), puis les associe à la météo de Marseille pour obtenir une seule table, avec une ligne par heure. Il entraîne ensuite deux modèles sur cette table et les présente dans une application web.
 
-C'est mon travail pour les TP1 et TP2 du cours Processus Data (M2 SID, Aix-Marseille Université). Les réponses aux questions sont dans les fichiers `REPONSES_TP1.md` et `REPONSES_TP2.md`.
+C'est mon travail pour les TPs cours Processus Data (M2 SID, Aix-Marseille Université). Les réponses aux questions de chaque TP sont dans les fichiers `REPONSES_TP.md` 
 
 ## Les données
 
-Les deux fichiers sont dans `data/frozen/`. C'est une copie figée, pour que les résultats restent les mêmes à chaque fois.
+Les deux fichiers sources sont dans `data/frozen/`. C'est une copie figée, pour que les résultats restent les mêmes à chaque fois.
 
 - `consumption_paca.csv` : consommation et production d'électricité en PACA, toutes les 15 ou 30 minutes depuis novembre 2024, en MW. Le séparateur est `;`. Source : ODRÉ, données ouvertes éCO2mix régional.
 - `weather_marseille.csv` : température, vitesse du vent et humidité à Marseille, heure par heure. Le séparateur est `,`. Source : Open-Meteo.
@@ -22,7 +22,6 @@ Avec uv :
 ```bash
 git clone https://github.com/RHOUATIJihane/energy-pipeline.git
 cd energy-pipeline
-git checkout tp2
 uv sync
 ```
 
@@ -33,7 +32,6 @@ Avec conda :
 ```bash
 git clone https://github.com/RHOUATIJihane/energy-pipeline.git
 cd energy-pipeline
-git checkout tp2
 conda create -n mlops python=3.12
 conda activate mlops
 pip install -e . --group dev
@@ -65,11 +63,48 @@ uv run python -m energy_pipeline.pipeline --source api --days 10
 
 On peut relancer le pipeline autant de fois qu'on veut sans risque : les heures déjà enregistrées ne sont jamais en double, et si une heure revient avec une valeur corrigée, la nouvelle valeur remplace l'ancienne.
 
-Le résultat attendu avec la copie figée est une table de 18190 lignes. Le dossier `data/processed/` n'est pas envoyé sur GitHub, parce que le pipeline peut le recréer à tout moment.
+Avec la copie figée, la table de départ fait 18190 lignes.
+
+La table `data/processed/energy_hourly.parquet` est enregistrée dans le dépôt, parce que l'application en a besoin. Un workflow GitHub Actions planifié la met à jour chaque jour avec les données des API et crée un commit « Refresh data ». Elle grandit donc avec le temps.
 
 ### Réglages
 
 Les réglages (dossier des données, code de la région, coordonnées de Marseille) sont dans `config.toml`. On peut changer le dossier des données avec la variable d'environnement `DATA_DIR`, qui est prioritaire sur le fichier.
+
+## Les modèles
+
+Deux modèles sont entraînés sur la table horaire (code dans `train.py`) et suivis avec MLflow :
+
+- `high-demand-classifier` : prédit si une journée sera « de forte demande », c'est-à-dire si sa consommation moyenne dépasse un seuil (5228 MW). C'est une forêt aléatoire.
+- `daily-profile-clusters` : regroupe les journées en 4 types d'après la forme de leur courbe de consommation (K-means) : jours de semaine froids, chauds, tempérés, et week-ends.
+
+Pour que l'application fonctionne sans MLflow, les modèles sont copiés dans `models/` : un fichier `.joblib` et une carte `.json` (version, run, paramètres, métriques) par modèle. Pour les recréer après un nouvel entraînement :
+
+```bash
+uv run python -m energy_pipeline.export_models
+```
+
+## L'application
+
+Une application Streamlit affiche quatre onglets : les indicateurs, la prédiction d'un jour de forte demande, les types de journée et le suivi des données. Elle n'utilise que ce qui est dans le dépôt.
+
+```bash
+uv run streamlit run app/streamlit_app.py
+```
+
+Puis ouvrir http://localhost:8501.
+
+Une bannière en haut de la page indique l'âge des données. Elle devient rouge au-delà de 72 heures.
+
+## Suivi des données
+
+Le suivi vérifie la fraîcheur de la table, les heures manquantes sur les 30 derniers jours, et la dérive des données (les 30 derniers jours comparés aux mêmes jours un an plus tôt). Il écrit un rapport dans `reports/`.
+
+```bash
+uv run python -m energy_pipeline.monitoring
+```
+
+Avec l'option `--check`, la commande se termine avec le code 1 si une vérification échoue.
 
 ## Tests et qualité du code
 
@@ -79,7 +114,7 @@ uv run ruff check
 uv run ruff format
 ```
 
-`pytest` doit afficher `12 passed` et `ruff check` doit afficher `All checks passed!`.
+`pytest` doit afficher que tous les tests passent, et `ruff check` doit afficher `All checks passed!`. Le test `tests/test_app.py` vérifie que l'application démarre sans erreur.
 
 ## Organisation du projet
 
@@ -91,11 +126,20 @@ uv run ruff format
 - `src/energy_pipeline/validate.py` : les schémas pandera qui vérifient les données
 - `src/energy_pipeline/transform.py` : les fonctions `clean_consumption`, `clean_weather` et `build_hourly_table`
 - `src/energy_pipeline/pipeline.py` : la commande qui enchaîne tout
-- `tests/` : les tests automatiques (`test_transform.py`, `test_validate.py`, `test_pipeline.py`)
+- `src/energy_pipeline/features.py` : prépare les variables des modèles
+- `src/energy_pipeline/kpis.py` : calcule les indicateurs affichés dans l'application
+- `src/energy_pipeline/train.py` : entraîne les deux modèles et les enregistre dans MLflow
+- `src/energy_pipeline/export_models.py` : copie les modèles de MLflow vers `models/`
+- `src/energy_pipeline/monitoring.py` : fraîcheur, complétude et dérive des données
+- `app/streamlit_app.py` : l'application
+- `.streamlit/config.toml` : l'apparence de l'application
+- `models/` : les modèles exportés (`.joblib`) et leurs cartes (`.json`)
+- `reports/` : les rapports de suivi des données
+- `tests/` : les tests automatiques
 - `notebooks/messy_notebook.ipynb` : l'ancien notebook, gardé comme archive
 - `data/frozen/` : les données figées
-- `data/processed/` : la table produite par le pipeline (non envoyée sur GitHub)
-- `REPONSES_TP1.md` et `REPONSES_TP2.md` : mes réponses aux questions des TP
+- `data/processed/` : la table produite par le pipeline
+- `REPONSES_TP1.md` à `REPONSES_TP5.md` : mes réponses aux questions des TP
 
 ## Colonnes de la table finale
 
