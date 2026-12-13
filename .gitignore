@@ -15,8 +15,7 @@ notebooks/*.csv
 
 # Data produced by the pipeline (the frozen copy in data/frozen/ IS committed)
 data/raw/
-data/processed/
-
+#(the processed table IS committed: the app and the refresh workflow need it
 # Editors and operating systems
 .vscode/
 .idea/
