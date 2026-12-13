@@ -2,9 +2,9 @@
 
 Dépôt GitHub : https://github.com/RHOUATIJihane/energy-pipeline
 
-Ce projet nettoie les données de consommation et de production d'électricité de la région Provence-Alpes-Côte d'Azur (PACA), puis les associe à la météo de Marseille pour obtenir une seule table, avec une ligne par heure. Il entraîne ensuite deux modèles sur cette table et les présente dans une application web.
+Ce projet nettoie les données de consommation et de production d'électricité de la région Provence-Alpes-Côte d'Azur (PACA), puis les associe à la météo de Marseille pour obtenir une seule table, avec une ligne par heure. Il entraîne ensuite deux modèles sur cette table, les présente dans une application web et surveille la qualité des données chaque jour.
 
-C'est mon travail pour les TPs cours Processus Data (M2 SID, Aix-Marseille Université). Les réponses aux questions de chaque TP sont dans les fichiers `REPONSES_TP.md` 
+C'est mon travail pour les TP du cours Processus Data (M2 SID, Aix-Marseille Université). Les réponses aux questions de chaque TP sont dans les fichiers `REPONSES_TP1.md` à `REPONSES_TP6.md`.
 
 ## Les données
 
@@ -65,7 +65,7 @@ On peut relancer le pipeline autant de fois qu'on veut sans risque : les heures 
 
 Avec la copie figée, la table de départ fait 18190 lignes.
 
-La table `data/processed/energy_hourly.parquet` est enregistrée dans le dépôt, parce que l'application en a besoin. Un workflow GitHub Actions planifié la met à jour chaque jour avec les données des API et crée un commit « Refresh data ». Elle grandit donc avec le temps.
+La table `data/processed/energy_hourly.parquet` est enregistrée dans le dépôt, parce que l'application en a besoin. Un workflow GitHub Actions planifié (`refresh data`) la met à jour chaque jour avec les données des API, lance le monitoring, puis crée un commit « Refresh data ». Elle grandit donc avec le temps.
 
 ### Réglages
 
@@ -86,7 +86,7 @@ uv run python -m energy_pipeline.export_models
 
 ## L'application
 
-Une application Streamlit affiche quatre onglets : les indicateurs, la prédiction d'un jour de forte demande, les types de journée et le suivi des données. Elle n'utilise que ce qui est dans le dépôt.
+Une application Streamlit affiche quatre onglets : les indicateurs, la prédiction d'un jour de forte demande, les types de journée et le monitoring. Elle n'utilise que ce qui est dans le dépôt.
 
 ```bash
 uv run streamlit run app/streamlit_app.py
@@ -96,15 +96,28 @@ Puis ouvrir http://localhost:8501.
 
 Une bannière en haut de la page indique l'âge des données. Elle devient rouge au-delà de 72 heures.
 
-## Suivi des données
+## Monitoring
 
-Le suivi vérifie la fraîcheur de la table, les heures manquantes sur les 30 derniers jours, et la dérive des données (les 30 derniers jours comparés aux mêmes jours un an plus tôt). Il écrit un rapport dans `reports/`.
+Le workflow quotidien `refresh data` lance `python -m energy_pipeline.monitoring --check` juste après la mise à jour de la table.
 
 ```bash
-uv run python -m energy_pipeline.monitoring
+uv run python -m energy_pipeline.monitoring           # écrit le rapport dans reports/
+uv run python -m energy_pipeline.monitoring --check   # idem, et code de sortie 1 si un contrôle échoue
 ```
 
-Avec l'option `--check`, la commande se termine avec le code 1 si une vérification échoue.
+**Ce qui est surveillé :**
+
+- la fraîcheur : l'âge de la dernière ligne de la table ;
+- la complétude : la part des heures absentes sur les 30 derniers jours ;
+- la dérive : les 30 derniers jours comparés aux mêmes jours un an plus tôt (distance de Wasserstein, sur la consommation, la température, le vent, l'humidité et le solaire) ;
+- le classifieur : précision et rappel sur les 30 derniers jours, à comparer avec la carte du modèle ;
+- les clusters : la part de chaque type de journée, comparée à celle de l'an dernier.
+
+**Seuils :** une alerte est déclenchée si la dernière ligne a plus de 72 heures, ou si plus de 2 % des heures manquent sur les 30 derniers jours. La dérive, le classifieur et les clusters sont affichés dans le rapport mais ne bloquent pas le workflow, parce qu'une dérive peut être normale (météo, saison).
+
+**Un run rouge** veut dire que les données sont trop anciennes ou incomplètes. Il faut lire la ligne `CHECK FAILED` dans le journal du run, puis relancer le workflow quand la source de données est de nouveau disponible. La page complète du rapport (Evidently) est téléchargeable dans l'artefact `monitoring-report`, conservé 14 jours. Le résumé `reports/monitoring.json` est commité par le workflow et lu par l'onglet Monitoring de l'application.
+
+**Qui est prévenu :** GitHub envoie un e-mail à la personne propriétaire du workflow quand un run échoue. Pour prévenir tout le groupe, chaque membre active les notifications Actions du dépôt, ou le workflow envoie un message sur un canal commun.
 
 ## Tests et qualité du code
 
@@ -114,13 +127,14 @@ uv run ruff check
 uv run ruff format
 ```
 
-`pytest` doit afficher que tous les tests passent, et `ruff check` doit afficher `All checks passed!`. Le test `tests/test_app.py` vérifie que l'application démarre sans erreur.
+`pytest` doit afficher que tous les tests passent, et `ruff check` doit afficher `All checks passed!`. Le test `tests/test_app.py` vérifie que l'application démarre sans erreur, et `tests/test_monitoring.py` vérifie les contrôles de fraîcheur et de complétude.
 
 ## Organisation du projet
 
 - `pyproject.toml` : les dépendances, les outils de développement, la version de Python et les réglages de ruff
 - `uv.lock` : les versions exactes installées
 - `config.toml` : les réglages du projet
+- `.github/workflows/` : les workflows GitHub Actions (tests, et rafraîchissement quotidien avec monitoring)
 - `src/energy_pipeline/config.py` : lit `config.toml` et la variable `DATA_DIR`
 - `src/energy_pipeline/ingest.py` : récupère les données brutes (API ou copie figée)
 - `src/energy_pipeline/validate.py` : les schémas pandera qui vérifient les données
@@ -130,16 +144,16 @@ uv run ruff format
 - `src/energy_pipeline/kpis.py` : calcule les indicateurs affichés dans l'application
 - `src/energy_pipeline/train.py` : entraîne les deux modèles et les enregistre dans MLflow
 - `src/energy_pipeline/export_models.py` : copie les modèles de MLflow vers `models/`
-- `src/energy_pipeline/monitoring.py` : fraîcheur, complétude et dérive des données
+- `src/energy_pipeline/monitoring.py` : fraîcheur, complétude, dérive, performance du classifieur et clusters
 - `app/streamlit_app.py` : l'application
 - `.streamlit/config.toml` : l'apparence de l'application
 - `models/` : les modèles exportés (`.joblib`) et leurs cartes (`.json`)
-- `reports/` : les rapports de suivi des données
+- `reports/` : le résumé de monitoring (`monitoring.json`) ; la page HTML complète n'est pas commitée
 - `tests/` : les tests automatiques
 - `notebooks/messy_notebook.ipynb` : l'ancien notebook, gardé comme archive
 - `data/frozen/` : les données figées
 - `data/processed/` : la table produite par le pipeline
-- `REPONSES_TP1.md` à `REPONSES_TP5.md` : mes réponses aux questions des TP
+- `REPONSES_TP1.md` à `REPONSES_TP6.md` : mes réponses aux questions des TP
 
 ## Colonnes de la table finale
 

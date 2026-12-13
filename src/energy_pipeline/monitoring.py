@@ -11,10 +11,13 @@ import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
+import joblib
 import pandas as pd
 from evidently import Report
-from evidently.presets import DataDriftPreset, DataSummaryPreset
+from evidently.presets import DataDriftPreset
+from sklearn.metrics import precision_score, recall_score
 
+from energy_pipeline import features, kpis
 from energy_pipeline.config import PROJECT_ROOT, load_config
 from energy_pipeline.pipeline import OUTPUT_NAME
 
@@ -77,9 +80,7 @@ def drift_report(reference: pd.DataFrame, current: pd.DataFrame, html_path: Path
     # The method is chosen explicitly. Left alone, Evidently picks a test according to the
     # number of rows, and the meaning of the score changes with it (a p-value is "drift when
     # small", a distance is "drift when large").
-    report = Report(
-        [DataDriftPreset(columns=MONITORED_COLUMNS, method=DRIFT_METHOD), DataSummaryPreset()]
-    )
+    report = Report([DataDriftPreset(columns=MONITORED_COLUMNS, method=DRIFT_METHOD)])
     snapshot = report.run(current[MONITORED_COLUMNS], reference[MONITORED_COLUMNS])
     html_path.parent.mkdir(parents=True, exist_ok=True)
     snapshot.save_html(str(html_path))
@@ -97,6 +98,46 @@ def drift_report(reference: pd.DataFrame, current: pd.DataFrame, html_path: Path
     return drifted
 
 
+MODELS_DIR = PROJECT_ROOT / "models"
+
+
+def classifier_performance(hourly: pd.DataFrame, days: int = CURRENT_DAYS) -> dict:
+    """Precision and recall of the exported classifier on the last `days` days."""
+    card = json.loads((MODELS_DIR / "high-demand-classifier.json").read_text(encoding="utf-8"))
+    model = joblib.load(MODELS_DIR / "high-demand-classifier.joblib")
+    threshold = float(card["params"]["threshold_mw"])
+
+    table = features.build_daily_features(kpis.daily_summary(hourly)).tail(days)
+    y_true = table["mean_mw"] > threshold
+    y_pred = model.predict(table[features.CLASSIFIER_FEATURES])
+    return {
+        "days": len(table),
+        "precision": round(float(precision_score(y_true, y_pred, zero_division=0)), 4),
+        "recall": round(float(recall_score(y_true, y_pred, zero_division=0)), 4),
+        "card_metrics": card["metrics"],
+    }
+
+
+def cluster_shares(hourly: pd.DataFrame, days: int = CURRENT_DAYS) -> dict:
+    """Share of each cluster in the last `days` days and in the same days one year earlier."""
+    model = joblib.load(MODELS_DIR / "daily-profile-clusters.joblib")
+    profiles = features.daily_profiles(hourly)
+    labels = pd.Series(model.predict(profiles), index=pd.to_datetime(profiles.index))
+
+    end = labels.index.max()
+    start = end - pd.Timedelta(days=days)
+    one_year = pd.Timedelta(days=365)
+    current = labels[labels.index > start]
+    reference = labels[(labels.index > start - one_year) & (labels.index <= end - one_year)]
+
+    def shares(part: pd.Series) -> dict:
+        return {
+            str(int(k)): round(float(v), 4) for k, v in part.value_counts(normalize=True).items()
+        }
+
+    return {"current": shares(current), "reference": shares(reference)}
+
+
 def run(reports_dir: Path = REPORTS_DIR, now: datetime | None = None) -> dict:
     """Compute every check, write reports/monitoring.html and reports/monitoring.json."""
     hourly = pd.read_parquet(load_config().data_dir / "processed" / OUTPUT_NAME)
@@ -109,6 +150,8 @@ def run(reports_dir: Path = REPORTS_DIR, now: datetime | None = None) -> dict:
         "reference_period": [str(reference["timestamp"].min()), str(reference["timestamp"].max())],
         "current_period": [str(current["timestamp"].min()), str(current["timestamp"].max())],
         "drift": drift_report(reference, current, reports_dir / "monitoring.html"),
+        "classifier": classifier_performance(hourly),
+        "clusters": cluster_shares(hourly),
     }
     (reports_dir / "monitoring.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     return summary
