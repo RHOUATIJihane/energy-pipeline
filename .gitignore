@@ -26,3 +26,6 @@ Thumbs.db
 mlflow.db
 mlruns/
 mlartifacts/
+
+# The full Evidently page is large and changes every day: not committed.
+reports/monitoring.html
